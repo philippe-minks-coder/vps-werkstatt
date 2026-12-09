@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17243a"><title>VPS Werkstatt</title><link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--navy:#17243a;--blue:#2876d2;--line:#253246;--paper:#fff;--bg:#edf1f6;--green:#16a36a;--red:#d34b4b}
+*{box-sizing:border-box}body{margin:0;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:#182334;overflow:hidden}
+header{height:54px;background:var(--navy);color:white;display:flex;align-items:center;gap:12px;padding:0 14px}
+header strong{font-size:17px}header .sub{opacity:.7;font-size:12px}header .spacer{flex:1}
+button{border:0;border-radius:9px;padding:9px 13px;background:#e8eef7;color:#182334;font-weight:600;font-size:13px}
+button.primary{background:var(--blue);color:white}button.active{background:#d7e8ff;color:#1456a2}
+button.danger{background:#ffeded;color:#a52b2b}
+.app{height:calc(100dvh - 54px);display:grid;grid-template-columns:220px 1fr;min-height:0}
+aside{background:#f8fafd;border-right:1px solid #d5dce6;padding:12px;overflow:auto}
+aside h3{margin:10px 0 7px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#68768a}
+.palette{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.part{background:white;border:1px solid #d8e0ea;border-radius:9px;padding:8px 5px;text-align:center;cursor:grab;touch-action:manipulation;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.part svg{width:64px;height:29px;overflow:visible}.part span{font-size:11px;color:#46566b}
+.workspace{min-width:0;display:flex;flex-direction:column}
+.toolbar{min-height:50px;background:#fff;border-bottom:1px solid #d5dce6;display:flex;align-items:center;gap:7px;padding:7px 10px;overflow-x:auto;white-space:nowrap}
+.toolbar .hint{font-size:12px;color:#66758a;margin-left:4px}
+.canvaswrap{position:relative;flex:1;overflow:hidden;background:#dfe5ed;touch-action:none}
+#board{width:100%;height:100%;display:block;background:white;touch-action:none}
+.status{height:34px;background:#f8fafd;border-top:1px solid #d5dce6;display:flex;align-items:center;padding:0 12px;font-size:12px;color:#64738a;gap:14px}
+.status .spacer{flex:1}
+svg text{font-family:Arial,sans-serif}
+.node{cursor:move}.node.selected .body{stroke:#2876d2;stroke-width:2.5}.wire{fill:none;stroke:#263548;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.wire.live{stroke:#e49a17;stroke-width:3.5}.wire.fault{stroke:#d34b4b}
+.port{fill:white;stroke:#27374b;stroke-width:1.6;cursor:crosshair}.port.live{fill:#f4a51c;stroke:#9b5b00}.part-label{font-size:12px;fill:#1e2b3c}.tiny{font-size:10px;fill:#65748a}
+.panel{position:absolute;right:12px;top:12px;background:#ffffffed;border:1px solid #d7dfe9;border-radius:10px;padding:10px 12px;box-shadow:0 4px 16px #17243a18;font-size:12px;max-width:235px;pointer-events:none}
+.panel b{display:block;margin-bottom:4px}.simbar{display:flex;gap:6px;align-items:center}
+#toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:#17243a;color:white;padding:9px 14px;border-radius:20px;font-size:12px;opacity:0;transition:.2s;pointer-events:none}
+@media(max-width:700px){header .sub{display:none}.app{grid-template-columns:124px 1fr}aside{padding:7px}.palette{grid-template-columns:1fr}.part{min-height:53px;flex-direction:row;justify-content:flex-start;padding:5px}.part svg{width:48px;flex:none}.part span{font-size:10px;text-align:left}.toolbar{gap:5px}.toolbar button{padding:8px 10px}.panel{max-width:165px;right:6px;top:6px;font-size:10px}}
+</style>
+</head>
+<body>
+<header><strong>VPS Werkstatt</strong><span class="sub">Elektropneumatik · Zeichen- und Simulationsplatz</span><span class="spacer"></span><button id="newBtn">Neu</button><button id="saveBtn">Speichern</button><button id="loadBtn">Öffnen</button></header>
+<div class="app">
+<aside id="palette">
+<h3>Versorgung & Schutz</h3><div class="palette" id="supply"></div>
+<h3>Bedienelemente</h3><div class="palette" id="controls"></div>
+<h3>Relais & Verbraucher</h3><div class="palette" id="relays"></div>
+<h3>Elektropneumatik</h3><div class="palette" id="pneumatics"></div>
+<h3>Hinweis</h3><div style="font-size:11px;line-height:1.45;color:#64738a">Bauteil antippen/ziehen. Zum Verdrahten zwei Anschlusspunkte nacheinander antippen. Im Simulationsmodus Taster und Schalter direkt im Plan betätigen.</div>
+</aside>
+<section class="workspace">
+<div class="toolbar">
+<button id="selectTool" class="active">↖ Auswahl</button><button id="wireTool">╱ Leitung</button><button id="deleteTool">⌫ Löschen</button>
+<span style="width:1px;height:25px;background:#d8e0ea"></span>
+<button id="simBtn" class="primary">▶ Simulation starten</button><button id="stepBtn" disabled>Einzelschritt</button><button id="stopBtn" disabled>■ Stop</button>
+<button id="exportBtn">PDF / Drucken</button><span class="hint" id="modeHint">Zeichenmodus · Bauteile aus der Leiste ziehen</span>
+</div>
+<div class="canvaswrap" id="canvaswrap">
+<svg id="board" viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#edf1f5" stroke-width="1"/></pattern></defs>
+<rect width="1200" height="800" fill="url(#grid)"/><g id="wires"></g><g id="nodes"></g>
+</svg>
+<div class="panel"><b id="panelTitle">Zeichenfeld</b><span id="panelText">Bauteile platzieren und verbinden. Die Simulation bleibt im selben Stromlaufplan.</span></div><div id="toast"></div>
+</div>
+<div class="status"><span id="statusText">Bereit</span><span class="spacer"></span><span>Raster: 20 px</span><span>VPS · IEC-orientierte Symbole</span></div>
+</section>
+</div>
+<script>
+const NS='http://www.w3.org/2000/svg', board=document.querySelector('#board'), nodesG=document.querySelector('#nodes'), wiresG=document.querySelector('#wires');
+const defs={
+ supply:[['L+','Versorgung','supply'],['0V','0 V','ground'],['F1','Sicherung','fuse']],
+ controls:[['S1','Schließer-Taster','no'],['S2','Öffner-Taster','nc'],['S3','Schalter','switch'],['B1','Endschalter','limit']],
+ relays:[['K1','Relaisspule','coil'],['K1.1','Schließerkontakt','contactNO'],['K1.2','Öffnerkontakt','contactNC'],['H1','Signalleuchte','lamp']],
+ pneumatics:[['Y1','Magnetspule','solenoid'],['V1','5/2-Ventil','valve'],['A1','Zylinder','cylinder']]
+};
+const symbols={
+ supply:`<path d="M0 18H20 M20 18V4 M20 4H36"/>`,
+ ground:`<path d="M0 18H22 M22 18V5 M15 5H29 M18 9H26 M21 13H23"/>`,
+ fuse:`<path d="M0 18H10 M10 10V26H34V10H10 M34 18H44"/>`,
+ no:`<path d="M0 18H12 M12 7V29 M32 7V29 M32 18H44"/>`,
+ nc:`<path d="M0 18H12 M12 7V29 M32 7V29 M13 27L31 9 M32 18H44"/>`,
+ switch:`<path d="M0 18H12 M12 18L31 7 M32 18H44"/><circle cx="12" cy="18" r="2"/>`,
+ limit:`<path d="M0 18H12 M12 7V29 M32 7V29 M32 18H44 M22 2V7"/>`,
+ coil:`<path d="M0 18H8 M8 5Q-1 18 8 31 M36 5Q45 18 36 31 M36 18H44"/><text x="22" y="21" text-anchor="middle" font-size="9">K</text>`,
+ contactNO:`<path d="M0 18H12 M12 7V29 M32 7V29 M32 18H44"/>`,
+ contactNC:`<path d="M0 18H12 M12 7V29 M32 7V29 M13 27L31 9 M32 18H44"/>`,
+ lamp:`<path d="M0 18H10 M34 18H44"/><circle cx="22" cy="18" r="12"/><path d="M14 10L30 26M30 10L14 26"/>`,
+ solenoid:`<path d="M0 18H8 M8 5Q-1 18 8 31 M36 5Q45 18 36 31 M36 18H44"/><text x="22" y="21" text-anchor="middle" font-size="9">Y</text>`,
+ valve:`<rect x="1" y="4" width="21" height="28" fill="none"/><rect x="22" y="4" width="21" height="28" fill="none"/><path d="M5 25L17 11 M13 11H17V15 M27 11L39 25 M35 25H39V21"/>`,
+ cylinder:`<rect x="2" y="7" width="32" height="22" fill="none"/><path d="M34 18H46 M10 7V29"/>`
+};
+let parts=[], wires=[], selected=null, tool='select', sim=false, stepMode=false, pendingPort=null, drag=null, scale=1, offset={x:0,y:0};
+let seq=1, energized=new Set(), states={};
+function el(tag,attrs={},parent){let e=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(parent)parent.appendChild(e);return e}
+function svgSymbol(type,x,y,scale=1){let g=el('g',{transform:`translate(${x} ${y}) scale(${scale})`});g.innerHTML=symbols[type]||'';return g}
+function toast(t){let x=document.querySelector('#toast');x.textContent=t;x.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>x.style.opacity=0,1800)}
+function renderPalette(){for(const [group,items] of Object.entries(defs)){let target=document.querySelector('#'+group);items.forEach(([tag,name,type])=>{let d=document.createElement('div');d.className='part';d.draggable=true;d.innerHTML=`<svg viewBox="0 0 44 36">${symbols[type]}</svg><span>${tag}<br>${name}</span>`;d.addEventListener('dragstart',e=>e.dataTransfer.setData('type',type));d.addEventListener('click',()=>addPart(type,tag));target.appendChild(d)})}}
+function addPart(type,tag,x=260+Math.random()*180,y=160+Math.random()*180){let id='p'+seq++;let label=tag.match(/^[A-Z]/)?tag:(type==='ground'?'0V':tag);parts.push({id,type,label,x,y,active:false,pressed:false});render();return id}
+function pos(e){let p=board.createSVGPoint();p.x=e.clientX;p.y=e.clientY;let m=board.getScreenCTM().inverse();p=p.matrixTransform(m);return {x:p.x,y:p.y}}
+function ports(p){return [{x:p.x-22,y:p.y+18,n:0},{x:p.x+22,y:p.y+18,n:1}]}
+function drawPart(p){let g=el('g',{class:'node'+(selected===p.id?' selected':''),transform:`translate(${p.x} ${p.y})`},nodesG);g.dataset.id=p.id;
+ let body=el('rect',{class:'body',x:-34,y:-8,width:68,height:56,rx:5,fill:'transparent',stroke:'transparent'},g);
+ let sym=el('g',{transform:'translate(-22 0)'},g);sym.innerHTML=symbols[p.type]||'';
+ if(p.type==='contactNO'||p.type==='contactNC'){let on=states[p.id]||false;if(on){el('path',{d:'M-10 18L10 18',stroke:'#e49a17','stroke-width':3},sym)}}
+ if(p.type==='no'||p.type==='nc'||p.type==='switch'||p.type==='limit'){if(sim&&p.pressed)el('path',{d:'M-10 18L10 18',stroke:'#e49a17','stroke-width':3},sym)}
+ if(p.type==='coil'||p.type==='solenoid'){if(energized.has(p.id))el('path',{d:'M-12 34H12',stroke:'#e49a17','stroke-width':3},g)}
+ if(p.type==='lamp'&&energized.has(p.id))el('circle',{cx:0,cy:18,r:15,fill:'#ffd56b',opacity:.8},g);
+ el('text',{x:0,y:47,'text-anchor':'middle',class:'part-label'},g).textContent=p.label;
+ ports(p).forEach(pt=>{el('circle',{class:'port'+(energized.has(p.id)?' live':''),cx:pt.x-p.x,cy:pt.y-p.y,r:4},g).addEventListener('pointerdown',e=>{e.stopPropagation();portClick(p.id,pt.n)})});
+ g.addEventListener('pointerdown',e=>{if(sim){if(['no','nc','switch','limit'].includes(p.type)){p.pressed=!p.pressed;runSimulation();render()}return}
+ if(tool==='delete'){parts=parts.filter(q=>q.id!==p.id);wires=wires.filter(w=>w.a!==p.id&&w.b!==p.id);render();return}
+ selected=p.id;let q=pos(e);drag={id:p.id,dx:q.x-p.x,dy:q.y-p.y};render();e.stopPropagation()});
+}
+function render(){nodesG.innerHTML='';wiresG.innerHTML='';wires.forEach(w=>{let a=parts.find(p=>p.id===w.a),b=parts.find(p=>p.id===w.b);if(!a||!b)return;let pa=ports(a)[w.ap],pb=ports(b)[w.bp],mid=(pa.x+pb.x)/2;let d=`M${pa.x} ${pa.y} H${mid} V${pb.y} H${pb.x}`;el('path',{d,class:'wire'+(energized.has(a.id)&&energized.has(b.id)?' live':'')},wiresG)});
+ parts.forEach(drawPart);
+}
+function portClick(id,n){if(!sim){if(!pendingPort){pendingPort={id,n};toast('Zweiten Anschlusspunkt auswählen')}else{if(pendingPort.id!==id){wires.push({a:pendingPort.id,ap:pendingPort.n,b:id,bp:n});toast('Leitung verbunden')}pendingPort=null;render()}}}
+function screenPoint(e){return pos(e)}
+board.addEventListener('dragover',e=>e.preventDefault());board.addEventListener('drop',e=>{e.preventDefault();let type=e.dataTransfer.getData('type');if(type){let p=pos(e),d=Object.values(defs).flat().find(x=>x[2]===type);addPart(type,d[0],Math.round(p.x/20)*20,Math.round(p.y/20)*20)}});
+board.addEventListener('pointermove',e=>{if(drag){let q=pos(e),p=parts.find(p=>p.id===drag.id);if(p){p.x=Math.round((q.x-drag.dx)/20)*20;p.y=Math.round((q.y-drag.dy)/20)*20;render()}}});
+board.addEventListener('pointerup',()=>drag=null);
+board.addEventListener('pointerdown',e=>{if(e.target===board&&tool==='select'){selected=null;pendingPort=null;render()}});
+function evaluate(){
+ // Simple DC network propagation: sources feed connected nodes; closed contacts/switches bridge their two terminals.
+ energized=new Set();let adj=new Map();const key=(id,n)=>id+':'+n;
+ function edge(a,b){if(!adj.has(a))adj.set(a,[]);adj.get(a).push(b)}
+ wires.forEach(w=>{let a=key(w.a,w.ap),b=key(w.b,w.bp);edge(a,b);edge(b,a)});
+ parts.forEach(p=>{let closed=false;if(p.type==='no')closed=p.pressed;if(p.type==='nc')closed=!p.pressed;if(p.type==='switch'||p.type==='limit')closed=p.pressed;
+ if(p.type==='contactNO')closed=!!states[p.id];if(p.type==='contactNC')closed=!states[p.id];
+ if(closed){edge(key(p.id,0),key(p.id,1));edge(key(p.id,1),key(p.id,0))}
+ });
+ let queue=[];parts.filter(p=>p.type==='supply').forEach(p=>queue.push(key(p.id,1)));
+ let seen=new Set(queue);while(queue.length){let k=queue.shift(),id=k.split(':')[0];energized.add(id);(adj.get(k)||[]).forEach(n=>{if(!seen.has(n)){seen.add(n);queue.push(n)}})}
+ let next={};parts.filter(p=>p.type==='coil'||p.type==='solenoid'||p.type==='lamp').forEach(p=>{let a=seen.has(key(p.id,0)),b=seen.has(key(p.id,1));next[p.id]=a!==b});
+ parts.filter(p=>p.type==='coil'||p.type==='solenoid').forEach(p=>{parts.filter(c=>c.label.startsWith(p.label)&&c.id!==p.id&&(c.type==='contactNO'||c.type==='contactNC')).forEach(c=>states[c.id]=!!next[p.id])});
+ return next;
+}
+function runSimulation(){let next=evaluate();Object.entries(next).forEach(([id,on])=>{if(on)energized.add(id)});document.querySelector('#statusText').textContent='Simulation: '+Object.values(next).filter(Boolean).length+' Verbraucher aktiv';document.querySelector('#panelTitle').textContent='Demonstrationsmodus';document.querySelector('#panelText').textContent='Gelb markiert: aktuell bestromte Leitungsabschnitte bzw. aktive Bauteile. Taster im Plan antippen.';render()}
+function setSim(v){sim=v;document.querySelector('#simBtn').disabled=v;document.querySelector('#stepBtn').disabled=!v;document.querySelector('#stopBtn').disabled=!v;document.querySelector('#modeHint').textContent=v?'Demonstration · Bauteile im Plan betätigen':'Zeichenmodus · Bauteile aus der Leiste ziehen';if(!v){energized.clear();parts.forEach(p=>p.pressed=false);document.querySelector('#panelTitle').textContent='Zeichenfeld';document.querySelector('#panelText').textContent='Bauteile platzieren und verbinden. Die Simulation bleibt im selben Stromlaufplan.';document.querySelector('#statusText').textContent='Zeichenmodus'}else runSimulation();render()}
+document.querySelector('#simBtn').onclick=()=>setSim(true);document.querySelector('#stopBtn').onclick=()=>setSim(false);document.querySelector('#stepBtn').onclick=()=>runSimulation();
+document.querySelector('#selectTool').onclick=()=>setTool('select');document.querySelector('#wireTool').onclick=()=>setTool('wire');document.querySelector('#deleteTool').onclick=()=>setTool('delete');
+function setTool(t){tool=t;['selectTool','wireTool','deleteTool'].forEach(id=>document.getElementById(id).classList.toggle('active',id===({select:'selectTool',wire:'wireTool',delete:'deleteTool'}[t])));toast(t==='wire'?'Anschlusspunkte nacheinander antippen':t==='delete'?'Bauteil zum Löschen antippen':'Auswahlmodus')}
+document.querySelector('#newBtn').onclick=()=>{if(confirm('Neue leere Schaltung anlegen?')){parts=[];wires=[];states={};selected=null;setSim(false);seq=1;render()}};
+document.querySelector('#saveBtn').onclick=()=>{let data=JSON.stringify({parts,wires,seq});let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download='vps-schaltung.json';a.click();URL.revokeObjectURL(a.href);toast('Schaltung exportiert')};
+document.querySelector('#loadBtn').onclick=()=>{let i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);parts=d.parts||[];wires=d.wires||[];seq=d.seq||1;states={};setSim(false);render();toast('Schaltung geladen')}catch(e){toast('Datei konnte nicht gelesen werden')}};r.readAsText(i.files[0])};i.click()};
+document.querySelector('#exportBtn').onclick=()=>window.print();
+renderPalette();render();
+// Demonstration circuit: start with an empty sheet and clear prompt.
+</script>
+<style>@media print{header,aside,.toolbar,.status,.panel{display:none!important}.app{display:block;height:auto}.workspace{height:auto}.canvaswrap{height:100vh;background:white}#board{width:100%;height:100vh}}</style>
+<script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});</script></body></html>
